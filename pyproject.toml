@@ -1,0 +1,22 @@
+[tool.poetry]
+name = "unitest_1"
+version = "0.1.0"
+description = "Unitest_1 package"
+authors = ["Your Name <you@example.com>"]
+packages = [
+    { include = "unitest_1", from = "src" }
+]
+
+[tool.poetry.dependencies]
+python = "^3.11"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.0"
+
+
+[tool.pytest.ini_options]
+addopts = "--alluredir=allure-results --html=report.html --maxfail=5 --disable-warnings --verbose" # 查看报告：allure serve allure-results --host 0.0.0.0 --port 8080
+coverage = true
+
+[tool.poetry.scripts]
+allure-serve = "scripts:run_allure_serve"
