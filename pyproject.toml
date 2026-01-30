@@ -19,4 +19,4 @@ addopts = "--alluredir=allure-results --html=report.html --maxfail=5 --disable-w
 coverage = true
 
 [tool.poetry.scripts]
-allure-serve = "scripts:run_allure_serve"
+allure-serve = "run_allure_scripts:run_allure_serve" # poetry run allure-serve
