@@ -58,7 +58,7 @@ class Node:
         self.election_deadline = election_deadline
         self.votes_received = votes_received
         self.alive = alive
-        self.heartbeat_deadline = None
+        self.heartbeat_deadline: None|int = None
         self.leader_id = None
 
     def tick(self, now: int, cluster: "Cluster"):
@@ -73,6 +73,8 @@ class Node:
 
         # leader 需要定期发送心跳
         if self.state == NodeState.LEADER:
+            if self.heartbeat_deadline is None:
+                return
             if now >= self.heartbeat_deadline:
                 self.send_heartbeat(cluster)
 
@@ -101,6 +103,15 @@ class Node:
             self._dispatch_message(response, cluster)
             return
 
+        if message.term > self.current_term:
+            self.state = NodeState.FOLLOWER
+            self.voted_for = None
+            self.current_term = message.term
+            self.election_deadline = random.randint(10, 20) + int(time.time())
+            response = RPCMessage(self.id, message.src, RPCMessageType.RequestVoteResponse, self.current_term, {'vote_granted': False}, 0)
+            self._dispatch_message(response, cluster)
+            return
+
         if self.voted_for is None or self.voted_for == message.src:
             self.voted_for = message.src
             self.current_term = message.term
@@ -121,6 +132,8 @@ class Node:
             if len(self.votes_received) > len(cluster.nodes) // 2:
                 self.state = NodeState.LEADER
                 self.leader_id = self.id
+                # 更新cluster中的leader
+                cluster.leader_id = self.id
                 print(f"Node {self.id} is now the leader for term {self.current_term}")
 
     def _handle_append_entries(self, message: RPCMessage, cluster: "Cluster"):
@@ -129,7 +142,7 @@ class Node:
             self.state = NodeState.FOLLOWER
             self.voted_for = None
             self.current_term = message.term
-            self.election_deadline = random.randint(150, 300) + time.time()
+            self.election_deadline = random.randint(150, 300) + int(time.time())
             response = RPCMessage(self.id, message.src, RPCMessageType.AppendEntriesResponse, self.current_term, {}, 0)
             self._dispatch_message(response, cluster)
 
@@ -138,10 +151,10 @@ class Node:
 
     def start_election(self, cluster: "Cluster"):
         self.state = NodeState.CANDIDATE
-        self.current_term += 1
+        self.current_term = TERM(int(self.current_term) + 1)
         self.voted_for = self.id
         self.votes_received = {self.id}
-        self.election_deadline = random.randint(150, 300) + time.time()
+        self.election_deadline = random.randint(150, 300) + int(time.time())
         print(f"Node {self.id} is starting election for term {self.current_term}")
         
         for node in cluster.nodes.values():
@@ -150,7 +163,7 @@ class Node:
                 self._dispatch_message(message, cluster)
 
     def send_heartbeat(self, cluster: "Cluster"):
-        self.heartbeat_deadline = time.time() + 5
+        self.heartbeat_deadline = int(time.time()) + 5
         for node in cluster.nodes.values():
             if node.id != self.id:
                 message = RPCMessage(self.id, node.id, RPCMessageType.AppendEntries, self.current_term, {}, 0)
@@ -158,10 +171,11 @@ class Node:
 
 
 class Cluster:
-    def __init__(self, nodes: list[Node]):
+    def __init__(self, nodes: list):
         self.nodes = {node.id: node for node in nodes}
         self.now = int(time.time())
         self.message_queue = []
+        self.leader_id: NodeID | None = None
 
     def send(self, message: RPCMessage):
         self.message_queue.append(message)
